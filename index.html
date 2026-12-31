@@ -150,12 +150,16 @@ if(q.has('gravar')){pinta(+q.get('gravar')||11);return}
 let pulou=false,desvio=0,X,S,bt=$(porta?'.liga':'.acoes button'),lig=false,armado=false;const agora=()=>Date.now()+desvio;
 // a hora certa vem do servidor quando o relógio do aparelho está errado
 if(!ens&&!porta)fetch(location.pathname,{method:'HEAD',cache:'no-store'}).then(r=>{const d=Date.parse(r.headers.get('date'))+500;if(d&&Math.abs(d-Date.now())>2000)desvio=d-Date.now();if(Z<=agora())location.replace('?porta')}).catch(()=>{});
-const cala=()=>{S?.disconnect();S=null;armado=false};let pede;
+// enquanto se espera, a mesma música toca abafada, como uma festa do outro lado da porta; aos 11,5 s cala-se para a contagem entrar
+let festa;const abafa=()=>{if(festa){festa.g.gain.setTargetAtTime(0,X.currentTime,.18);festa.m.stop(X.currentTime+1.2);festa=null}},porta2=()=>{if(!lig||armado||festa||!X.fim||(ALVO-agora())/1e3<12.5)return;const m=X.createBufferSource(),f=X.createBiquadFilter(),g=X.createGain(),n=X.currentTime;m.buffer=X.fim;m.loop=true;m.loopStart=14;m.loopEnd=22;f.type='lowpass';f.frequency.value=1200;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.8,n+.5);m.connect(f).connect(g).connect(X.destination);m.start(n,14);festa={m,g}};
+const cala=()=>{S?.disconnect();S=null;armado=false;abafa()};let pede;
+const acorda=()=>{comSom();X??=new(window.AudioContext||webkitAudioContext)();X.resume()};
+document.addEventListener('visibilitychange',()=>{if(lig&&!document.hidden)X.resume()});
 // agenda: no Android abre o Google; no iPhone o ficheiro abre a folha «Adicionar»; no computador escolhe-se
 {const ag=$('#agenda'),go=$('#google');if(/Android/.test(navigator.userAgent)){ag.hidden=true;go.hidden=false;go.textContent='Põe na agenda'}else if(!/iPhone|iPad/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1))ag.onclick=e=>{if(go.hidden){e.preventDefault();go.hidden=false;ag.textContent='Apple ou Outlook';ag.focus()}}}
-bt.onclick=()=>{lig=!lig;if(lig){X??=new(window.AudioContext||webkitAudioContext)();X.resume();pede??=fetch('musica-2027.m4a').then(r=>r.arrayBuffer()).then(b=>X.decodeAudioData(b)).then(b=>X.fim=b).catch(()=>{})}else cala();bt.setAttribute('aria-pressed',lig);bt.textContent=lig?'Com som':'Liga o som'};
+bt.onclick=()=>{lig=!lig;if(lig){acorda();pede??=fetch('musica-2027.m4a').then(r=>r.arrayBuffer()).then(b=>X.decodeAudioData(b)).then(b=>X.fim=b).catch(()=>{pede=null});pede.then(porta2)}else cala();bt.setAttribute('aria-pressed',lig);bt.textContent=lig?'Com som':'Liga o som'};
 $('.pula').onclick=()=>{pulou=true;ALVO=Date.now()-3100;cala()};
-document.fonts.ready.then(function anda(){if(!ALVO)ALVO=Date.now()+12200;const t=(ALVO-agora())/1e3;if(lig&&!armado&&t<11.5&&t>.2){armado=true;Promise.all([X.resume(),pede]).then(()=>{if(!lig)return;S?.disconnect();S=som(X,X.currentTime,(ALVO-agora())/1e3)})}
+document.fonts.ready.then(function anda(){if(!ALVO)ALVO=Date.now()+12200;const t=(ALVO-agora())/1e3;if(lig&&!armado&&t<11.5&&t>.2){armado=true;abafa();Promise.all([X.resume(),pede]).then(()=>{if(!lig)return;S?.disconnect();S=som(X,X.currentTime,(ALVO-agora())/1e3)})}
  if(t<-6||pinta(t)){fecha();if(lig){const b=document.getElementById('som'),h=setTimeout(()=>b.click(),pulou?0:Math.max(0,t+15.6)*1e3);b.addEventListener('click',()=>{clearTimeout(h);S?.gain.setTargetAtTime(0,X.currentTime,.25)},{once:true})}return}requestAnimationFrame(anda)});
 })()</script>
 
@@ -268,10 +272,12 @@ function pinta(){if(!G)return;ouve(p);
 let par=-1;
 // momentos com som, ao passar por eles
 const EV=[[1.2,'chega',1],[1.48,'chega',2],[1.76,'chega',3],[2.04,'chega',4],[2.32,'chega',5],...[0,1,2,3,4,5].map(i=>[3.3+i*.16,'vira',i]),[4.95,'junta',0],[6.42,'abre',0],[10.5,'manha',0],...[0,1,2,3].flatMap(i=>[[11.34+i*.6,'fala',0],[11.51+i*.6,'fala',1],[11.6+i*.6,'aperto',i]])],cenaDe=s=>s<4.4?0:s<6.4?1:s<10.6?2:3;
+// no iPhone o botão de silêncio calava tudo: pede som de reprodução, como um vídeo (nos antigos, uma faixa muda faz o mesmo)
+let mudo;window.comSom=()=>{if(navigator.audioSession)navigator.audioSession.type='playback';else if(/iPhone|iPad/.test(navigator.userAgent)&&!mudo){mudo=new Audio('data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA');mudo.loop=true;mudo.play().catch(()=>{})}};
 let AC,som,ligado=false,prox=0,nc=0,rel,ant=0,noFim=false;
 const toca=(n,i)=>{if(ligado)som.fx(n,i)};
 function ouve(s){if(ligado&&s>ant&&s-ant<1.2)for(const[a,n,i]of EV)if(a>ant&&a<=s)som.fx(n,i);ant=s}
-$('som').onclick=()=>{ligado=!ligado;if(ligado){AC??=new(window.AudioContext||webkitAudioContext)();som??=Som(AC);AC.resume();som.M.gain.cancelScheduledValues(0);som.M.gain.value=.85;prox=AC.currentTime+.12;som.fx('chega',0);rel=setInterval(()=>{while(prox<AC.currentTime+.3){som.compasso(prox,nc++,noFim?4:cenaDe(p));prox+=4*som.B}},80)}else{clearInterval(rel);som.M.gain.setTargetAtTime(0,AC.currentTime,.05);setTimeout(()=>ligado||AC.suspend(),300)}
+$('som').onclick=()=>{ligado=!ligado;if(ligado){comSom();AC??=new(window.AudioContext||webkitAudioContext)();som??=Som(AC);AC.resume();som.M.gain.cancelScheduledValues(0);som.M.gain.value=.85;prox=AC.currentTime+.12;som.fx('chega',0);rel=setInterval(()=>{while(prox<AC.currentTime+.3){som.compasso(prox,nc++,noFim?4:cenaDe(p));prox+=4*som.B}},80)}else{clearInterval(rel);som.M.gain.setTargetAtTime(0,AC.currentTime,.05);setTimeout(()=>ligado||AC.suspend(),300)}
  $('som').setAttribute('aria-pressed',ligado);$('somt').textContent=ligado?'Com som':'Liga o som'};
 document.addEventListener('visibilitychange',()=>{if(!AC||!ligado)return;document.hidden?AC.suspend():(prox=0,AC.resume().then(()=>prox=AC.currentTime+.1))});
 // para juntar o som ao vídeo de demonstração

@@ -171,9 +171,10 @@ if(!ens&&!porta)fetch(location.pathname,{method:'HEAD',cache:'no-store'}).then(r
 // enquanto se espera, a mesma música toca abafada, como uma festa do outro lado da porta; aos 11,5 s cala-se para a contagem entrar
 let festa;const abafa=()=>{if(festa){festa.g.gain.setTargetAtTime(0,X.currentTime,.18);festa.m.stop(X.currentTime+1.2);festa=null}},porta2=()=>{if(!lig||armado||festa||!X.fim||(ALVO-agora())/1e3<12.5)return;const m=X.createBufferSource(),f=X.createBiquadFilter(),g=X.createGain(),n=X.currentTime;m.buffer=X.fim;m.loop=true;m.loopStart=14;m.loopEnd=22;f.type='lowpass';f.frequency.value=1200;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.8,n+.5);m.connect(f).connect(g).connect(X.destination);m.start(n,14);festa={m,g}};
 const cala=()=>{S?.larga();S=null;armado=false;abafa()};let pede;
-const acorda=()=>{comSom();X??=new(window.AudioContext||webkitAudioContext)();X.resume()};
-// o iPhone pára o som fora do separador: se a faixa ficou atrasada, larga-se e recomeça à hora certa (ou já na página)
-document.addEventListener('visibilitychange',()=>{if(lig&&!document.hidden){X.resume();const t=(ALVO-agora())/1e3;if(S&&C.isConnected&&Math.abs(S.zero-X.currentTime-t)>.15){S.larga();S=null;armado=t<.4}}});
+const acorda=()=>{comSom();soEu();X??=new(window.AudioContext||webkitAudioContext)();X.resume()};
+// fora do separador não toca (dois abertos soavam um por cima do outro): se a faixa ficou atrasada, larga-se e recomeça à hora certa (ou já na página)
+window.calaEspera=()=>{if(lig&&C.isConnected)bt.onclick()};
+document.addEventListener('visibilitychange',()=>{if(!lig||!C.isConnected)return;if(document.hidden)X.suspend();else{X.resume();const t=(ALVO-agora())/1e3;if(S&&C.isConnected&&Math.abs(S.zero-X.currentTime-t)>.15){S.larga();S=null;armado=t<.4}}});
 // agenda: no Android abre o Google; no iPhone o ficheiro abre a folha «Adicionar»; no computador escolhe-se
 {const ag=$('#agenda'),go=$('#google');if(/Android/.test(navigator.userAgent)){ag.hidden=true;go.hidden=false;go.textContent='Põe na agenda'}else if(!/iPhone|iPad/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1))ag.onclick=e=>{if(go.hidden){e.preventDefault();go.hidden=false;ag.textContent='Apple ou Outlook';ag.focus()}}}
 bt.onclick=()=>{lig=!lig;if(lig){acorda();pede??=pedeSom(X).then(([b])=>X.fim=b).catch(()=>{pede=null;if(lig)bt.onclick()});pede.then(porta2)}else cala();bt.setAttribute('aria-pressed',lig);bt.textContent=lig?'Com som':'Liga o som'};
@@ -313,7 +314,9 @@ const rotulo=()=>{$('som').setAttribute('aria-pressed',ligado);$('somt').textCon
 function arranca(X,S){AC=X;som??=Som(AC);som.M.gain.value=.6;ligado=true;rotulo();window.pedeSom(AC).then(b=>{sons=b;if(!filtro){filtro=AC.createBiquadFilter();filtro.type='lowpass';filtro.Q.value=.5;filtro.frequency.value=19000;mus=AC.createGain();mus.gain.value=.8;filtro.connect(mus).connect(AC.destination);
  if(S){S.disconnect();S.connect(filtro)}else{const m=AC.createBufferSource();m.buffer=b[0];m.loop=true;m.loopStart=14;m.loopEnd=22;m.connect(filtro);m.start(0,14)}}mus.gain.cancelScheduledValues(0);mus.gain.setTargetAtTime(ligado?.8:0,AC.currentTime,.05);clareia(p)}).catch(()=>{ligado=false;rotulo()})}
 window.segueSom=arranca;
-$('som').onclick=()=>{if(ligado){ligado=false;rotulo();if(mus){mus.gain.cancelScheduledValues(0);mus.gain.setTargetAtTime(0,AC.currentTime,.05)}som.M.gain.value=0;setTimeout(()=>ligado||AC.suspend(),350)}else{comSom();AC??=new(window.AudioContext||webkitAudioContext)();AC.resume();arranca(AC)}};
+// com o site aberto em vários separadores só um toca: quem liga o som cala os outros
+const canal=window.BroadcastChannel?new BroadcastChannel('som'):null;window.soEu=()=>canal?.postMessage(1);if(canal)canal.onmessage=()=>{if(ligado)$('som').click();window.calaEspera?.()};
+$('som').onclick=()=>{if(ligado){ligado=false;rotulo();if(mus){mus.gain.cancelScheduledValues(0);mus.gain.setTargetAtTime(0,AC.currentTime,.05)}som.M.gain.value=0;setTimeout(()=>ligado||AC.suspend(),350)}else{comSom();soEu();AC??=new(window.AudioContext||webkitAudioContext)();AC.resume();arranca(AC)}};
 document.addEventListener('visibilitychange',()=>{if(AC&&ligado)document.hidden?AC.suspend():AC.resume()});
 // para juntar o som ao vídeo de demonstração
 window.gravaSom=async(d,pos,fim)=>{const O=new OfflineAudioContext(2,d*44100,44100),s=Som(O);let a=0,n=0;for(let t=0;t<d;t+=4*s.B)s.compasso(t,n++,t>=fim?4:cenaDe(pos(t+s.B)));for(let t=.02;t<fim;t+=.02){const x=pos(t);for(const[e,k,i]of EV)if(e>a&&e<=x)s.fx(k,i,t);a=x}

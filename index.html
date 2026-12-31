@@ -129,7 +129,7 @@ if(porta){C.classList.add('porta');$('.espera p').innerHTML='<b>Deixa as</b><br>
 cl.forEach((c,i)=>c.style.background=CL[i]);RAIZ.classList.add('conta-on');site.inert=true;let nAnt=-1,vAnt=[-1,-1];
 const mostra=(l,n)=>{if(vAnt[l]===n||(vAnt[l]>=0&&!M[l][n].naturalWidth))return;vAnt[l]=n;M[l].forEach((im,k)=>im.style.visibility=k===n?'visible':'hidden')};
 // à espera da meia-noite (ciclo de 15 s): a esquerda conta pelos dedos e bate o punho, a direita aponta o relógio, festejam, e quase batem uma na outra. [pose, x%, y%, graus]
-function aEspera(t,l){if(t<=10||porta||quieto)return[5,0,0,0];
+function aEspera(t,l){if(t<=10||porta)return[5,0,0,0];
  const w=15-t%15,f=lim((t-12.5)/.9),em=(a,b)=>w>=a&&w<b,arco=(a,b)=>em(a,b)?Math.sin((w-a)/(b-a)*Math.PI):0,salto=k=>Math.abs(Math.sin(k*Math.PI));
  let n=5,x=0,y=Math.sin(w*Math.PI*2/5+l*2)*1.6,r=Math.sin(w*Math.PI*2/7.5+l*1.4)*2.2;
  if(!l&&em(2.5,4.75)){const k=(w-2.5)/.45,v=k%1;n=4-(k|0);y+=Math.exp(-v*6)*3.5}
@@ -137,7 +137,8 @@ function aEspera(t,l){if(t<=10||porta||quieto)return[5,0,0,0];
  if(l&&em(6.9,9.3)){n=1;const a=Math.min(1,arco(6.9,9.3)*2.2);r+=a*22;y-=a*(1+3*Math.sin((w-6.9)/2.4*Math.PI*4)**2)}
  if(em(9.8,11.9)){n=0;y+=(4-salto((w-9.8)/.7+l*.5)*7)*lim((w-9.8)/.2)*lim((11.9-w)/.2);r+=arco(9.8,11.9)*5}
  if(em(12.2,14.2)){const a=arco(12.2,14.2)**.7;x+=a*(innerWidth>innerHeight?26:5);r+=a*9;y-=a*2}
- if(f<.5||!M[l][n].naturalWidth)n=5;return[n,x*f,y*f,r*f]}
+ if(f<.5||!M[l][n].naturalWidth)n=5;return quieto?[n,0,0,0]:[n,x*f,y*f,r*f]}// com «Reduzir movimento» mudam de gesto, sem balançar
+
 // tudo sai de t: segundos que faltam (negativo depois da meia-noite)
 function pinta(t){
  const conta=t<=10&&t>0,n=Math.ceil(t),u=conta?n-t:0; // u: 0 a 1 dentro de cada segundo
@@ -161,15 +162,15 @@ function pinta(t){
  const abre=lim((-t-3.1)/1.0),r=(abre<.5?4*abre**3:1-(-2*abre+2)**3/2)*125,g=abre>0?`radial-gradient(circle at 50% 46%,transparent ${r}vmax,#000 ${r+.15}vmax)`:'';C.style.maskImage=C.style.webkitMaskImage=g;
  return abre>=1}
 // som: uma só faixa (musica.py), com a contagem nos primeiros dez segundos e o zero aos dez. X pode ser ao vivo ou para gravar
-function som(X,t0,falta){const S=X.createGain();S.zero=t0+falta;S.larga=()=>S.disconnect();S.connect(X.destination);if(X.fim){const m=X.createBufferSource(),i=t0+falta-10;m.buffer=X.fim;m.loop=true;m.loopStart=14;m.loopEnd=22;m.connect(S);i>=t0?m.start(i):m.start(t0,t0-i);S.larga=()=>{S.disconnect();m.stop()}}return S}
+function som(X,t0,falta){const S=X.createGain();S.zero=t0+falta;S.larga=()=>S.disconnect();S.connect(X.destination);if(X.fim){const m=X.createBufferSource(),i=t0+falta-10;m.buffer=X.fim;m.loop=true;m.loopStart=16;m.loopEnd=20;m.connect(S);i>=t0?m.start(i):m.start(t0,t0-i);S.larga=()=>{S.disconnect();m.stop()}}return S}
 window.contaPinta=pinta;window.contaSom=som;
 const fecha=()=>{RAIZ.classList.remove('conta-on');RAIZ.classList.add('ja');site.inert=false;C.remove();scrollTo(0,0);window.aoAbrir?.()};window.contaFecha=fecha;
 if(q.has('gravar')){pinta(+q.get('gravar')||11);return}
 let pulou=false,desvio=0,X,S,bt=$(porta?'.liga':'.acoes button'),lig=false,armado=false;const agora=()=>Date.now()+desvio;
 // a hora certa vem do servidor quando o relógio do aparelho está errado
 if(!ens&&!porta)fetch(location.pathname,{method:'HEAD',cache:'no-store'}).then(r=>{const d=Date.parse(r.headers.get('date'))+500;if(d&&Math.abs(d-Date.now())>2000)desvio=d-Date.now();if(Z<=agora())location.replace('?porta'+(q.has('pro')?'&pro':''))}).catch(()=>{});
-// enquanto se espera, a mesma música toca abafada, como uma festa do outro lado da porta; aos 11,5 s cala-se para a contagem entrar
-let festa;const abafa=()=>{if(festa){festa.g.gain.setTargetAtTime(0,X.currentTime,.18);festa.m.stop(X.currentTime+1.2);festa=null}},porta2=()=>{if(!lig||armado||festa||!X.fim||(ALVO-agora())/1e3<12.5)return;const m=X.createBufferSource(),f=X.createBiquadFilter(),g=X.createGain(),n=X.currentTime;m.buffer=X.fim;m.loop=true;m.loopStart=14;m.loopEnd=22;f.type='lowpass';f.frequency.value=1200;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.8,n+.5);m.connect(f).connect(g).connect(X.destination);m.start(n,14);festa={m,g}};
+// enquanto se espera, a mesma música toca mais baixa, em volta dos 16 aos 20 s: a volta 14 a 22 tinha uma paragem no fim e parecia outra música a entrar por cima; aos 11,5 s cala-se para a contagem entrar
+let festa;const abafa=()=>{if(festa){festa.g.gain.setTargetAtTime(0,X.currentTime,.1);festa.m.stop(X.currentTime+.8);festa=null}},porta2=()=>{if(!lig||armado||festa||!X.fim||(ALVO-agora())/1e3<12.5)return;const m=X.createBufferSource(),g=X.createGain(),n=X.currentTime;m.buffer=X.fim;m.loop=true;m.loopStart=16;m.loopEnd=20;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.6,n+.5);m.connect(g).connect(X.destination);m.start(n,16);festa={m,g}};
 const cala=()=>{S?.larga();S=null;armado=false;abafa()};let pede;
 const acorda=()=>{comSom();soEu();X??=new(window.AudioContext||webkitAudioContext)();X.resume()};
 // fora do separador não toca (dois abertos soavam um por cima do outro): se a faixa ficou atrasada, larga-se e recomeça à hora certa (ou já na página)
@@ -312,7 +313,7 @@ const toca=(n,i)=>{if(ligado)faz(n,i)};
 function ouve(s){if(ligado&&s>ant&&s-ant<1.2)for(const[a,n,i]of EV)if(a>ant&&a<=s)faz(n,i);ant=s;clareia(s)}
 const rotulo=()=>{$('som').setAttribute('aria-pressed',ligado);$('somt').textContent=ligado?'Com som':'Liga o som'};
 function arranca(X,S){AC=X;som??=Som(AC);som.M.gain.value=.6;ligado=true;rotulo();window.pedeSom(AC).then(b=>{sons=b;if(!filtro){filtro=AC.createBiquadFilter();filtro.type='lowpass';filtro.Q.value=.5;filtro.frequency.value=19000;mus=AC.createGain();mus.gain.value=.8;filtro.connect(mus).connect(AC.destination);
- if(S){S.disconnect();S.connect(filtro)}else{const m=AC.createBufferSource();m.buffer=b[0];m.loop=true;m.loopStart=14;m.loopEnd=22;m.connect(filtro);m.start(0,14)}}mus.gain.cancelScheduledValues(0);mus.gain.setTargetAtTime(ligado?.8:0,AC.currentTime,.05);clareia(p)}).catch(()=>{ligado=false;rotulo()})}
+ if(S){S.disconnect();S.connect(filtro)}else{const m=AC.createBufferSource();m.buffer=b[0];m.loop=true;m.loopStart=16;m.loopEnd=20;m.connect(filtro);m.start(0,16)}}mus.gain.cancelScheduledValues(0);mus.gain.setTargetAtTime(ligado?.8:0,AC.currentTime,.05);clareia(p)}).catch(()=>{ligado=false;rotulo()})}
 window.segueSom=arranca;
 // com o site aberto em vários separadores só um toca: quem liga o som cala os outros
 const canal=window.BroadcastChannel?new BroadcastChannel('som'):null;window.soEu=()=>canal?.postMessage(1);if(canal)canal.onmessage=()=>{if(ligado)$('som').click();window.calaEspera?.()};
